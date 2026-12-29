@@ -1,0 +1,49 @@
+<resources>
+    <string name="app_name">BandFeel</string>
+    <string name="splash_subtitle">বাজনার অ্যাপ</string>
+    <string name="splash_credit">Niyon Islam Sohag</string>
+    <string name="tap_to_start">Play Studio</string>
+
+    <!-- Modes -->
+    <string name="mode_perform">Perform</string>
+    <string name="mode_sound">Sound</string>
+    <string name="mode_fx">FX</string>
+    <string name="mode_mix">Mix</string>
+    <string name="mode_setting">Setting</string>
+    <string name="btn_exit">EXIT</string>
+    <string name="btn_start">Start</string>
+    <string name="btn_stop">Stop</string>
+    <string name="btn_rec">REC</string>
+    <string name="btn_out">OUT</string>
+
+    <!-- Zones -->
+    <string name="chord_zone">CHORD ZONE</string>
+    <string name="melody_zone">MELODY ZONE</string>
+
+    <!-- Controls -->
+    <string name="label_bpm">BPM</string>
+    <string name="label_tap">TAP</string>
+    <string name="label_sts">STS</string>
+    <string name="label_pad">PAD</string>
+    <string name="label_mute">MUTE:</string>
+    <string name="label_sync">SYNC</string>
+    <string name="label_cmem">C.MEM</string>
+    <string name="label_auto">AUTO</string>
+    <string name="label_metro">METRO</string>
+    <string name="label_split_on">SPLIT ON</string>
+    <string name="label_split_off">SPLIT OFF</string>
+    <string name="label_sustain">SUSTAIN</string>
+
+    <!-- Content descriptions -->
+    <string name="cd_bandfeel_logo">BandFeel logo</string>
+    <string name="cd_bandfeel_welcome">BandFeel Welcome Bangladesh</string>
+    <string name="cd_octave_down">Octave down</string>
+    <string name="cd_octave_up">Octave up</string>
+    <string name="cd_transpose_down">Transpose down</string>
+    <string name="cd_transpose_up">Transpose up</string>
+    <string name="cd_rhythm_picker">Select rhythm style</string>
+    <string name="cd_pad_stop">Stop loop pad</string>
+    <string name="cd_play_recording">Play recording</string>
+    <string name="cd_delete_recording">Delete recording</string>
+    <string name="cd_close_panel">Close panel</string>
+</resources>

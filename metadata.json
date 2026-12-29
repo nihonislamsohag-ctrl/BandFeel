@@ -1,0 +1,6 @@
+{
+  "name": "BandFeel",
+  "description": "BandFeel arranger keyboard and Bengali folk music workstation featuring Casio, Harmonium, Piano, Tabla, Dhol, Stick Pad, Bass Guitar, Bamboo Flute, Ektara, Banjo, and Dotara.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
