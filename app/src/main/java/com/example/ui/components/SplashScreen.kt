@@ -1,8 +1,15 @@
 package com.example.ui.components
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -38,8 +45,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -47,6 +56,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.cos
+import kotlin.math.sin
 import com.example.R
 import com.example.ui.theme.BengaliFamily
 import com.example.ui.theme.ChassisBlack
@@ -61,17 +72,34 @@ import kotlinx.coroutines.delay
 
 /**
  * Opening full-screen welcome image requested by the user (displays first on app launch).
- * Auto-advances smoothly after 2.2 seconds, or tap anywhere to continue immediately.
+ * Shows a real spinning wheel right in front of the live seconds countdown,
+ * then auto-advances smoothly into BandFeel (or tap anywhere to continue immediately).
  */
 @Composable
 fun BandFeelWelcomeImageOverlay(
     onFinish: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    var secondsLeft by remember { mutableStateOf(3) }
+
     LaunchedEffect(Unit) {
-        delay(2200L)
+        for (s in 3 downTo 1) {
+            secondsLeft = s
+            delay(1000L)
+        }
         onFinish()
     }
+
+    val infiniteTransition = rememberInfiniteTransition(label = "welcomeSpinner")
+    val rotationDeg by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1000, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "wheelRotation",
+    )
 
     Box(
         modifier = modifier
@@ -93,6 +121,62 @@ fun BandFeelWelcomeImageOverlay(
                 .fillMaxSize()
                 .padding(vertical = 4.dp),
         )
+
+        // Real spinning wheel positioned cleanly right in front of the seconds countdown
+        Row(
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(horizontal = 24.dp, vertical = 18.dp)
+                .clip(RoundedCornerShape(50))
+                .background(Color(0xFFF3F5F8))
+                .border(1.dp, Color(0xFFD5DCE4), RoundedCornerShape(50))
+                .padding(horizontal = 14.dp, vertical = 8.dp)
+                .testTag("welcome_countdown_badge"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            // 12-spoke spinning wheel matching the BandFeel welcome image spinner
+            Canvas(modifier = Modifier.size(22.dp)) {
+                val center = Offset(size.width / 2f, size.height / 2f)
+                val innerR = size.minDimension * 0.24f
+                val outerR = size.minDimension * 0.46f
+                val spokes = 12
+                for (i in 0 until spokes) {
+                    val angleDeg = rotationDeg + (i * (360f / spokes))
+                    val rad = Math.toRadians(angleDeg.toDouble())
+                    val alpha = 0.20f + 0.80f * (i.toFloat() / spokes.toFloat())
+                    val start = Offset(
+                        center.x + (cos(rad) * innerR).toFloat(),
+                        center.y + (sin(rad) * innerR).toFloat(),
+                    )
+                    val end = Offset(
+                        center.x + (cos(rad) * outerR).toFloat(),
+                        center.y + (sin(rad) * outerR).toFloat(),
+                    )
+                    drawLine(
+                        color = Color(0xFF0D47A1).copy(alpha = alpha),
+                        start = start,
+                        end = end,
+                        strokeWidth = 2.6f,
+                        cap = StrokeCap.Round,
+                    )
+                }
+            }
+            Text(
+                text = "${secondsLeft}s",
+                fontFamily = SpaceGroteskFamily,
+                fontWeight = FontWeight.Bold,
+                fontSize = 14.sp,
+                color = Color(0xFF0D47A1),
+            )
+            Text(
+                text = "চালু হচ্ছে…",
+                fontFamily = BengaliFamily,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 12.sp,
+                color = Color(0xFF374151),
+            )
+        }
     }
 }
 
