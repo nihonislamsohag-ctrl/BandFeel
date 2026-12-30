@@ -31,7 +31,7 @@ import kotlin.math.tanh
 class AudioEngine(private val context: Context) {
 
     private val sampleRate = SoundSynthesizer.SAMPLE_RATE
-    private val melodicVoices = Array(20) { SoundSynthesizer.MelodicVoice() }
+    private val melodicVoices = Array(24) { SoundSynthesizer.MelodicVoice() }
     private val percussionVoices = Array(18) { SoundSynthesizer.PercussionVoice() }
     private val voiceLock = Any()
 
@@ -47,6 +47,9 @@ class AudioEngine(private val context: Context) {
     private var revPosL = 0
     private var revPosR = 0
     private var revPosC = 0
+    private var revLpL = 0f
+    private var revLpR = 0f
+    private var revLpC = 0f
 
     // State read from audio thread
     @Volatile var fxState: FxState = FxState()
@@ -135,7 +138,9 @@ class AudioEngine(private val context: Context) {
             AudioFormat.ENCODING_PCM_16BIT,
         ).coerceAtLeast(4096)
 
-        val framesPerChunk = 512
+        // Generous buffer prevents "ger-ger" underrun crackling across all Android phones
+        val safeBufSize = (minBuf * 3).coerceAtLeast(16384)
+        val framesPerChunk = 256
         val pcmChunk = ShortArray(framesPerChunk * 2)
 
         val track = try {
@@ -153,9 +158,9 @@ class AudioEngine(private val context: Context) {
                         .setChannelMask(AudioFormat.CHANNEL_OUT_STEREO)
                         .build(),
                 )
-                .setBufferSizeInBytes(minBuf)
+                .setBufferSizeInBytes(safeBufSize)
                 .setTransferMode(AudioTrack.MODE_STREAM)
-                .setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
+                .setPerformanceMode(AudioTrack.PERFORMANCE_MODE_NONE)
                 .build()
         } catch (_: Exception) {
             running = false
@@ -272,36 +277,42 @@ class AudioEngine(private val context: Context) {
                     metroClickAge++
                 }
 
-                val dryL = leadStereo[0] * mix.leadVolume * 0.72f +
-                    bgStereo[0] * mix.styleVolume * 0.72f +
-                    loopStereo[0] * mix.liveLoopVolume * 0.96f +
+                val dryL = leadStereo[0] * mix.leadVolume * 0.44f +
+                    bgStereo[0] * mix.styleVolume * 0.48f +
+                    loopStereo[0] * mix.liveLoopVolume * 0.68f +
                     metro
-                val dryR = leadStereo[1] * mix.leadVolume * 0.72f +
-                    bgStereo[1] * mix.styleVolume * 0.72f +
-                    loopStereo[1] * mix.liveLoopVolume * 0.96f +
+                val dryR = leadStereo[1] * mix.leadVolume * 0.44f +
+                    bgStereo[1] * mix.styleVolume * 0.48f +
+                    loopStereo[1] * mix.liveLoopVolume * 0.68f +
                     metro
 
-                // Cross-coupled warm Stereo Reverb
-                val rl = revBufL[revPosL]
-                val rr = revBufR[revPosR]
-                val rc = revBufC[revPosC]
-                revBufL[revPosL] = dryL + rr * 0.30f + rc * 0.16f
-                revBufR[revPosR] = dryR + rl * 0.30f + rc * 0.16f
-                revBufC[revPosC] = (dryL + dryR) * 0.35f + rc * 0.25f
+                // Damped cross-coupled warm Stereo Reverb (prevents harsh metallic buildup)
+                revLpL += (revBufL[revPosL] - revLpL) * 0.34f
+                revLpR += (revBufR[revPosR] - revLpR) * 0.34f
+                revLpC += (revBufC[revPosC] - revLpC) * 0.30f
+                val rl = revLpL
+                val rr = revLpR
+                val rc = revLpC
+                revBufL[revPosL] = (dryL * 0.55f + rr * 0.24f + rc * 0.12f).coerceIn(-1.2f, 1.2f)
+                revBufR[revPosR] = (dryR * 0.55f + rl * 0.24f + rc * 0.12f).coerceIn(-1.2f, 1.2f)
+                revBufC[revPosC] = ((dryL + dryR) * 0.28f + rc * 0.22f).coerceIn(-1.2f, 1.2f)
                 revPosL = (revPosL + 1) % revBufL.size
                 revPosR = (revPosR + 1) % revBufR.size
                 revPosC = (revPosC + 1) % revBufC.size
 
-                // Ping-pong stereo Echo/Delay
+                // Ping-pong stereo Echo/Delay (cleanly damped)
                 val readIdx = (delayWritePos - delaySamples + delayBufSize) % delayBufSize
                 val dOutL = delayBufL[readIdx]
                 val dOutR = delayBufR[readIdx]
-                delayBufL[delayWritePos] = dryL + dOutR * 0.36f
-                delayBufR[delayWritePos] = dryR + dOutL * 0.36f
+                delayBufL[delayWritePos] = (dryL * 0.72f + dOutR * 0.30f).coerceIn(-1.2f, 1.2f)
+                delayBufR[delayWritePos] = (dryR * 0.72f + dOutL * 0.30f).coerceIn(-1.2f, 1.2f)
                 delayWritePos = (delayWritePos + 1) % delayBufSize
 
-                val outL = tanh(((dryL + (rl + rc * 0.4f) * revMix + dOutL * delayMix) * master * 1.18f).toDouble()).toFloat().coerceIn(-1f, 1f)
-                val outR = tanh(((dryR + (rr + rc * 0.4f) * revMix + dOutR * delayMix) * master * 1.18f).toDouble()).toFloat().coerceIn(-1f, 1f)
+                // Clean linear mix + transparent soft-knee limiter (zero buzzing on adjacent chords!)
+                val mixL = (dryL + (rl + rc * 0.35f) * revMix * 0.78f + dOutL * delayMix * 0.75f) * master
+                val mixR = (dryR + (rr + rc * 0.35f) * revMix * 0.78f + dOutR * delayMix * 0.75f) * master
+                val outL = softLimitClean(mixL)
+                val outR = softLimitClean(mixR)
 
                 pcmChunk[i * 2] = (outL * 32767f).toInt().toShort()
                 pcmChunk[i * 2 + 1] = (outR * 32767f).toInt().toShort()
@@ -457,12 +468,23 @@ class AudioEngine(private val context: Context) {
         synchronized(voiceLock) {
             var target = melodicVoices.firstOrNull { !it.active }
             if (target == null) {
-                target = melodicVoices.maxByOrNull { it.ageSamples }
+                // Prefer stealing a releasing voice first so active held chords never click
+                target = melodicVoices.filter { it.released }.maxByOrNull { it.releaseSamples }
+                    ?: melodicVoices.maxByOrNull { it.ageSamples }
             }
             if (target != null) {
                 resetVoice(target, midi, instrument, velocity, isBg, gain, sampleRate * 7)
             }
         }
+    }
+
+    /** Completely transparent below 0.72, smoothly compresses peaks above to prevent hard clipping! */
+    private fun softLimitClean(x: Float): Float {
+        val ax = if (x < 0f) -x else x
+        if (ax <= 0.72f) return x
+        val excess = ax - 0.72f
+        val compressed = 0.72f + 0.26f * tanh((excess / 0.26f).toDouble()).toFloat()
+        return if (x < 0f) -compressed else compressed
     }
 
     private fun playAutoMelodic(midi: Int, instrument: InstrumentType, velocity: Float, gain: Float, durSec: Float) {

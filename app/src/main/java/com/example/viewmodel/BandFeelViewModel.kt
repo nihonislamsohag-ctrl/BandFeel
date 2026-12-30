@@ -34,6 +34,7 @@ class BandFeelViewModel(application: Application) : AndroidViewModel(application
 
     private val tapTimestamps = ArrayDeque<Long>()
     private var recordingTimerJob: Job? = null
+    private var takDumJob: Job? = null
     private var mediaPlayer: MediaPlayer? = null
 
     init {
@@ -483,11 +484,47 @@ class BandFeelViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun triggerPad(pad: PadSound) {
-        audioEngine.playPercussion(pad, 0.95f)
-        _uiState.update { it.copy(activePads = it.activePads + pad) }
-        viewModelScope.launch {
-            delay(130)
-            _uiState.update { it.copy(activePads = it.activePads - pad) }
+        when (pad) {
+            PadSound.DHOL_DHOM -> {
+                // Punchy booming Dhol bass beat ("ধোম" বিট)
+                audioEngine.playPercussion(PadSound.DHOL_DHOM, 1.0f)
+                audioEngine.playPercussion(PadSound.STICK_KICK, 0.72f)
+                _uiState.update { it.copy(activePads = it.activePads + pad) }
+                viewModelScope.launch {
+                    delay(160)
+                    _uiState.update { it.copy(activePads = it.activePads - pad) }
+                }
+            }
+            PadSound.DHOL_GHA -> {
+                // Iconic Bengali folk Dhol "টাকডুম টাকডুম" (TAK-DUM TAK-DUM) rhythmic phrase
+                takDumJob?.cancel()
+                _uiState.update { it.copy(activePads = it.activePads + pad) }
+                takDumJob = viewModelScope.launch {
+                    // 1st "টাক" (crisp bamboo tilli crack)
+                    audioEngine.playPercussion(PadSound.DHOL_TA, 0.94f)
+                    delay(125)
+                    // 1st "ডুম" (deep Dagga boom + subtle heel slide)
+                    audioEngine.playPercussion(PadSound.DHOL_DHOM, 0.96f)
+                    audioEngine.playPercussion(PadSound.DHOL_GHA, 0.45f)
+                    delay(220)
+                    // 2nd "টাক" (bright tilli crack)
+                    audioEngine.playPercussion(PadSound.DHOL_TA, 0.92f)
+                    delay(125)
+                    // 2nd "ডুম" (resonant closing Dhol bass beat)
+                    audioEngine.playPercussion(PadSound.DHOL_DHOM, 1.0f)
+                    audioEngine.playPercussion(PadSound.STICK_KICK, 0.52f)
+                    delay(160)
+                    _uiState.update { it.copy(activePads = it.activePads - pad) }
+                }
+            }
+            else -> {
+                audioEngine.playPercussion(pad, 0.95f)
+                _uiState.update { it.copy(activePads = it.activePads + pad) }
+                viewModelScope.launch {
+                    delay(130)
+                    _uiState.update { it.copy(activePads = it.activePads - pad) }
+                }
+            }
         }
     }
 
@@ -611,6 +648,7 @@ class BandFeelViewModel(application: Application) : AndroidViewModel(application
     override fun onCleared() {
         stopPlayback()
         recordingTimerJob?.cancel()
+        takDumJob?.cancel()
         audioEngine.release()
         super.onCleared()
     }
