@@ -219,7 +219,7 @@ data class BandFeelUiState(
     val chordMemoryOn: Boolean = true,
     val autoFillOn: Boolean = true,
     val metronomeOn: Boolean = false,
-    val splitOn: Boolean = true,
+    val splitOn: Boolean = false,
     val sustainOn: Boolean = false,
     val showBengaliSargam: Boolean = true,
     val chordRoot: ActiveChord = ActiveChord(0, ChordType.MAJOR),

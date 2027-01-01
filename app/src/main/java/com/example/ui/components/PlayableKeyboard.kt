@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
@@ -114,6 +115,13 @@ fun PlayableKeyboard(
     val latestScrollChanged by rememberUpdatedState(onScrollChanged)
     val latestWhiteCount by rememberUpdatedState(whiteKeyCount)
     val latestPanMode by rememberUpdatedState(panMode)
+
+    DisposableEffect(Unit) {
+        onDispose {
+            activePointers.values.toSet().forEach { latestOnNoteOff(it) }
+            activePointers.clear()
+        }
+    }
 
     fun buildKeyRects(width: Float, height: Float, scrollOffset: Float, visibleCount: Int): List<KeyRect> {
         val kw = width / visibleCount.toFloat()

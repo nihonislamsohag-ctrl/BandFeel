@@ -119,41 +119,42 @@ object SoundSynthesizer {
         v.ksLastSample = 0f
         v.ksLastSample2 = 0f
 
-        val pickPos = when (v.instrument) {
-            InstrumentType.BANJO -> 0.14f // Plucked close to the bridge for crisp metallic twang
-            InstrumentType.DOTARA -> 0.24f // Mid-bridge punchy folk bite
-            InstrumentType.EKTARA -> 0.18f // Bright buzzing single-string pluck
-            InstrumentType.BASS_GUITAR -> 0.35f // Warm finger pluck near neck pickup
-            else -> 0.25f
+        // Pure harmonic plucked-string excitation (ZERO white-noise "fos-fos" hiss on any key!)
+        val h2 = when (v.instrument) {
+            InstrumentType.BANJO -> 0.56f
+            InstrumentType.DOTARA -> 0.44f
+            InstrumentType.EKTARA -> 0.50f
+            InstrumentType.BASS_GUITAR -> 0.24f
+            else -> 0.36f
         }
-
-        val pickDelay = (len1 * pickPos).toInt().coerceIn(2, len1 - 1)
-        val temp = FloatArray(len1)
-        var prev = 0f
-        for (i in 0 until len1) {
-            val n = nextRand(v)
-            // Soften initial excitation for bass, keep crisp bright for banjo/dotara
-            val smooth = when (v.instrument) {
-                InstrumentType.BASS_GUITAR -> prev * 0.72f + n * 0.28f
-                InstrumentType.DOTARA -> prev * 0.32f + n * 0.68f
-                InstrumentType.BANJO -> prev * 0.14f + n * 0.86f
-                else -> prev * 0.24f + n * 0.76f
+        val h3 = when (v.instrument) {
+            InstrumentType.BANJO -> 0.34f
+            InstrumentType.DOTARA -> 0.24f
+            InstrumentType.EKTARA -> 0.28f
+            else -> 0.08f
+        }
+        val h4 = if (f * 4f < sr * 0.28f) {
+            when (v.instrument) {
+                InstrumentType.BANJO -> 0.18f
+                InstrumentType.DOTARA -> 0.12f
+                else -> 0.0f
             }
-            temp[i] = smooth
-            prev = smooth
-        }
-        // Apply comb pick-position filter for authentic string harmonic spectrum
+        } else 0f
+
         for (i in 0 until len1) {
-            val comb = temp[i] - temp[(i - pickDelay + len1) % len1] * 0.68f
-            v.ksBuf[i] = comb.coerceIn(-1f, 1f)
+            val ph = TWO_PI * i.toFloat() / len1.toFloat()
+            val wave = sin(ph) * 0.72f +
+                sin(ph * 2f) * h2 * 0.65f +
+                sin(ph * 3f) * h3 * 0.55f +
+                sin(ph * 4f) * h4 * 0.45f
+            v.ksBuf[i] = wave.coerceIn(-0.95f, 0.95f)
         }
-        // Second course string slightly different phase/pick for natural Dotara/Banjo stereo width
-        prev = 0f
         for (i in 0 until len2) {
-            val n = nextRand(v)
-            val smooth = prev * 0.30f + n * 0.70f
-            v.ksBuf2[i] = smooth
-            prev = smooth
+            val ph = TWO_PI * i.toFloat() / len2.toFloat()
+            val wave = sin(ph + 0.18f) * 0.68f +
+                sin(ph * 2f + 0.12f) * h2 * 0.60f +
+                sin(ph * 3f) * h3 * 0.50f
+            v.ksBuf2[i] = wave.coerceIn(-0.95f, 0.95f)
         }
         v.ksInitialized = true
     }
@@ -192,8 +193,8 @@ object SoundSynthesizer {
 
         when (v.instrument) {
             InstrumentType.HARMONIUM -> {
-                // Smooth hand-pumped bellows air swell attack & natural wooden valve release
-                attackSec = 0.058f; decayRate = 0.22f; sustainLevel = 0.94f; releaseSec = 0.24f
+                // Fast yet silky air-pumped bellows attack so rapid song melodies sing clearly
+                attackSec = 0.022f; decayRate = 0.18f; sustainLevel = 0.96f; releaseSec = 0.22f
             }
             InstrumentType.CASIO -> {
                 attackSec = if (v.toneVariant == 1) 0.005f else 0.009f
@@ -290,29 +291,22 @@ object SoundSynthesizer {
                 val bassFreq = fMain * 0.5f
                 val bassReed = (sin(v.phase2) * 0.72f + (if (bassFreq * 2f < SAMPLE_RATE * 0.25f) sin(v.phase2 * 2f) * 0.20f else 0f))
 
-                // Soft wooden bellows air rush (strictly low-passed so it feels like air, NEVER hiss/crackle!)
-                val airSwell = (t / 0.065f).coerceIn(0f, 1f)
-                v.prevNoise = v.prevNoise * 0.965f + noise * 0.035f
-                val bellowsAir = v.prevNoise * 0.038f * airSwell * bellowsPressure
-
+                // Pure air-pumped reed tone (NO white-noise hiss / "ফস ফস" sound!)
                 val bassGain = when (v.toneVariant) {
                     1 -> 0.36f // Rich Double-Reed Stage (Male+Bass)
                     2 -> 0.12f // Sweet Solo Single-Reed
                     else -> 0.26f // Classic Bengali Baul/Kirtan Pepa Harmonium!
                 }
-                val rawL = (mainReed * 0.68f + breathCompanion * 0.24f + bassReed * bassGain + bellowsAir) * bellowsPressure
-                val rawR = (mainReed * 0.60f + breathCompanion * 0.32f + bassReed * bassGain + bellowsAir * 0.90f) * bellowsPressure
+                val rawL = (mainReed * 0.68f + breathCompanion * 0.24f + bassReed * bassGain) * bellowsPressure
+                val rawR = (mainReed * 0.60f + breathCompanion * 0.32f + bassReed * bassGain) * bellowsPressure
 
-                // Two-stage teakwood soundbox low-pass formant (removes digital edge completely)
-                val fc = (0.11f + bright * 0.13f).coerceIn(0.08f, 0.26f)
+                // Single-stage teakwood soundbox low-pass (preserves pure clarity across C1..B6!)
+                val fc = (0.19f + bright * 0.19f).coerceIn(0.15f, 0.42f)
                 v.lp1 += (rawL - v.lp1) * fc
                 v.lp2 += (rawR - v.lp2) * fc
-                // Second soft stage for velvety wooden reed body
-                v.bpLow += (v.lp1 - v.bpLow) * 0.38f
-                v.bpLow2 += (v.lp2 - v.bpLow2) * 0.38f
 
-                sampleL = v.bpLow * 0.84f
-                sampleR = v.bpLow2 * 0.84f
+                sampleL = v.lp1 * 1.12f
+                sampleR = v.lp2 * 1.12f
             }
 
             InstrumentType.CASIO -> {
@@ -354,8 +348,8 @@ object SoundSynthesizer {
                 v.lp1 += (rawL - v.lp1) * fc
                 v.lp2 += (rawR - v.lp2) * fc
 
-                sampleL = v.lp1 * 0.82f
-                sampleR = v.lp2 * 0.82f
+                sampleL = v.lp1 * 1.04f
+                sampleR = v.lp2 * 1.04f
             }
 
             InstrumentType.PIANO -> {
@@ -380,14 +374,14 @@ object SoundSynthesizer {
                 if (f * 3f < maxH) partials += sin(v.phase * (3f + inharm * 3f)) * 0.14f * d3 * bright
                 if (f * 4f < maxH) partials += sin(v.phase * (4f + inharm * 6f)) * 0.07f * d4 * bright
 
-                val hammerEnv = if (t < 0.020f) exp((-t * 210f).toDouble()).toFloat() else 0f
-                v.prevNoise = v.prevNoise * 0.80f + noise * 0.20f
-                val hammer = v.prevNoise * hammerEnv * 0.20f * v.velocity
+                // Subtle clean pitched felt-body thump (ZERO noise burst hiss!)
+                val hammerEnv = if (t < 0.018f) exp((-t * 240f).toDouble()).toFloat() else 0f
+                val hammer = sin(v.phase * 0.5f) * hammerEnv * 0.05f * v.velocity
 
                 val keyPan = ((v.midiNote - 60) / 28f).coerceIn(-0.48f, 0.48f)
                 val body = (unison + partials + hammer)
                 v.lp1 += (body - v.lp1) * (0.26f + bright * 0.28f).coerceIn(0.18f, 0.58f)
-                val out = v.lp1 * 0.90f
+                val out = v.lp1 * 1.12f
                 sampleL = out * (1f - keyPan * 0.42f)
                 sampleR = out * (1f + keyPan * 0.42f)
             }
@@ -417,40 +411,21 @@ object SoundSynthesizer {
                     2 -> 0.12f // Sweet pure solo flute
                     else -> 0.16f + 0.06f * bright
                 }
+                // Pure silky Bengali Bamboo Flute (Bansuri) — expressive meend + gentle andolan vibrato, ZERO hiss!
+                val maxH = SAMPLE_RATE * 0.30f
                 val f1 = sin(v.phase)
-                val f2 = sin(v.phase * 2f) * h2Amount
-                val f3 = sin(v.phase * 3f) * (0.048f + 0.025f * bright)
-                val f4 = sin(v.phase * 4f) * 0.016f
+                val f2 = if (f * 2f < maxH) sin(v.phase * 2f) * h2Amount else 0f
+                val f3 = if (f * 3f < maxH) sin(v.phase * 3f) * (0.048f + 0.025f * bright) else 0f
+                val f4 = if (f * 4f < maxH) sin(v.phase * 4f) * 0.014f else 0f
 
-                // Real State-Variable Bandpass Filter tuning breath air DIRECTLY to bamboo tube f & 2*f!
-                val fCut1 = (2f * sin(PI.toFloat() * f / sr)).coerceIn(0.01f, 0.50f)
-                val fCut2 = (2f * sin(PI.toFloat() * (f * 2f).coerceAtMost(sr * 0.30f) / sr)).coerceIn(0.02f, 0.54f)
-                val q1 = 0.28f // Warm singing air resonance
-                val q2 = 0.36f // Crisp lip-edge chiff resonance
+                val body = (f1 * 0.86f + f2 + f3 + f4) * breathAmpMod
 
-                val high1 = noise - v.bpLow - q1 * v.bpBand
-                v.bpBand += fCut1 * high1
-                v.bpLow += fCut1 * v.bpBand
-
-                val high2 = noise - v.bpLow2 - q2 * v.bpBand2
-                v.bpBand2 += fCut2 * high2
-                v.bpLow2 += fCut2 * v.bpBand2
-
-                // Expressive blowing lip-edge chiff puff at attack + airy sustained breath bed
-                val chiffEnv = exp((-t * 14f).toDouble()).toFloat() * 0.34f
-                val sustainedBreath = if (v.toneVariant == 1) 0.11f else 0.08f
-                val bambooAir = v.bpBand * (sustainedBreath + chiffEnv * 0.45f) +
-                    v.bpBand2 * (0.045f + chiffEnv * 0.65f)
-
-                val body = (f1 * 0.80f + f2 + f3 + f4 + bambooAir) * breathAmpMod
-
-                // Clean wooden bamboo warmth filter with zero clipping on chords!
+                // Pure wooden bamboo warmth filter — crystal-clean melody with ZERO "ফস ফস" air noise!
                 v.lp1 += (body - v.lp1) * (0.26f + bright * 0.20f).coerceIn(0.18f, 0.52f)
-                val warm = v.lp1 * 0.92f
+                val warm = v.lp1 * 1.06f
 
-                // Subtle stereo air spread (feels like a real live flutist right in front of you)
-                sampleL = warm * 0.95f + v.bpBand2 * 0.03f
-                sampleR = warm * 1.05f - v.bpBand2 * 0.03f
+                sampleL = warm * 0.97f
+                sampleR = warm * 1.03f
             }
 
             InstrumentType.DOTARA, InstrumentType.BANJO, InstrumentType.EKTARA, InstrumentType.BASS_GUITAR -> {
@@ -497,11 +472,10 @@ object SoundSynthesizer {
                         sampleR = tanh(((v.lp2 + woodKnock) * 1.35f).toDouble()).toFloat() * 0.88f
                     }
                     InstrumentType.BANJO -> {
-                        val snap = if (t < 0.010f) noise * (1f - t / 0.010f) * 0.12f else 0f
-                        val mixL = cur1 * 0.72f + cur2 * 0.34f + snap
-                        val mixR = cur1 * 0.42f + cur2 * 0.64f + snap
-                        sampleL = tanh((mixL * 1.40f).toDouble()).toFloat() * 0.86f
-                        sampleR = tanh((mixR * 1.40f).toDouble()).toFloat() * 0.86f
+                        val mixL = cur1 * 0.72f + cur2 * 0.34f
+                        val mixR = cur1 * 0.42f + cur2 * 0.64f
+                        sampleL = tanh((mixL * 1.38f).toDouble()).toFloat() * 0.90f
+                        sampleR = tanh((mixR * 1.38f).toDouble()).toFloat() * 0.90f
                     }
                     InstrumentType.EKTARA -> {
                         v.phase += TWO_PI * v.baseFreq * (1f - 0.052f * exp((-t * 15f).toDouble()).toFloat()) * dt

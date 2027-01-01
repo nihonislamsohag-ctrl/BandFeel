@@ -437,10 +437,10 @@ class BandFeelViewModel(application: Application) : AndroidViewModel(application
         const val TOTAL_WHITE_KEYS = 42 // C1..B6 (6 full octaves!)
     }
 
-    // Play a piano key (with automatic CHORD ZONE detection when Split is ON!)
+    // Play a piano key (with automatic CHORD ZONE detection only when user turns SPLIT ON!)
     fun onKeyPressed(midiNote: Int) {
         val state = _uiState.value
-        val splitPoint = 60 + state.octaveShift * 12 // C4 split line
+        val splitPoint = 60 // Exact C4 split line drawn on the keyboard
         val isChordZone = state.splitOn && midiNote < splitPoint
 
         if (isChordZone) {
@@ -457,8 +457,13 @@ class BandFeelViewModel(application: Application) : AndroidViewModel(application
                 audioEngine.resetArrangerClock()
                 audioEngine.isPlayingStyle = true
             }
-            // Also gently voice chord tone if user taps chord zone
-            audioEngine.noteOn(midiNote, InstrumentType.HARMONIUM, 0.55f)
+            // Voice chord-zone key cleanly with selected keyboard instrument (no muted drop!)
+            val chordInst = if (state.selectedInstrument.surfaceMode == InstrumentMode.KEYBOARD) {
+                state.selectedInstrument
+            } else {
+                InstrumentType.HARMONIUM
+            }
+            audioEngine.noteOn(midiNote, chordInst, 0.85f)
             _uiState.update {
                 it.copy(
                     chordRoot = chord,

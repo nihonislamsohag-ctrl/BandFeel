@@ -277,13 +277,13 @@ class AudioEngine(private val context: Context) {
                     metroClickAge++
                 }
 
-                val dryL = leadStereo[0] * mix.leadVolume * 0.44f +
-                    bgStereo[0] * mix.styleVolume * 0.48f +
-                    loopStereo[0] * mix.liveLoopVolume * 0.68f +
+                val dryL = leadStereo[0] * mix.leadVolume * 0.78f +
+                    bgStereo[0] * mix.styleVolume * 0.55f +
+                    loopStereo[0] * mix.liveLoopVolume * 0.78f +
                     metro
-                val dryR = leadStereo[1] * mix.leadVolume * 0.44f +
-                    bgStereo[1] * mix.styleVolume * 0.48f +
-                    loopStereo[1] * mix.liveLoopVolume * 0.68f +
+                val dryR = leadStereo[1] * mix.leadVolume * 0.78f +
+                    bgStereo[1] * mix.styleVolume * 0.55f +
+                    loopStereo[1] * mix.liveLoopVolume * 0.78f +
                     metro
 
                 // Damped cross-coupled warm Stereo Reverb (prevents harsh metallic buildup)

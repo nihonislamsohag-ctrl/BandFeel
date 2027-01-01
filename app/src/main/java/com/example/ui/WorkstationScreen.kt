@@ -216,7 +216,7 @@ fun BandFeelApp(
                             panMode = state.keyboardPanMode,
                             pressedMidiNotes = state.pressedMidiNotes,
                             showSargam = state.showBengaliSargam,
-                            sargamRootSemitone = state.chordRoot.rootSemitone,
+                            sargamRootSemitone = if (state.splitOn) state.chordRoot.rootSemitone else 0,
                             onScrollChanged = viewModel::setKeyboardScroll,
                             onScrollDelta = viewModel::shiftKeyboardScroll,
                             onTogglePanMode = viewModel::toggleKeyboardPanMode,
